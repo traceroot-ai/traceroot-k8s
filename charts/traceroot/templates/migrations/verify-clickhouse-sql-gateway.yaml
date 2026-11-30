@@ -96,12 +96,10 @@ spec:
               done
 
               # The curated views must stay readable by the gateway user.
-              # The views take a half-open time range as well as the project, and the
-              # spans view also takes the trace IDs to read, where an empty list means
-              # every trace. A declared parameter the caller omits is Code 456, not an
-              # unbounded read, so the probe passes open bounds and an empty list. Passing
-              # them is also harmless against a view that does not declare them yet:
-              # undeclared parameters are ignored, so both views get the same arguments.
+              # The views take a half-open time range and the project, and the spans view
+              # also takes trace_ids (an empty list reads every trace). A declared parameter
+              # the caller omits is Code 456, not an unbounded read, so the probe passes open
+              # bounds and an empty list to both views. A view ignores undeclared ones.
               for VIEW in spans_public_v1 traces_public_v1; do
                 echo "--- read-only user reads $VIEW ---"
                 # Capture rather than discard: a wrong password, an unreachable host
