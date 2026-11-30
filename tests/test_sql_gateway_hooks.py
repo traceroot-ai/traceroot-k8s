@@ -217,6 +217,21 @@ def test_every_configured_cap_is_verified_not_just_readonly():
     assert text.count('include "traceroot.sqlGateway.limit"') == 4
 
 
+def test_the_view_read_probe_passes_every_view_argument():
+    """A view parameter cannot be optional, so a probe that omits one fails with
+    Code 456 and turns the release red although the grant is fine. Undeclared
+    arguments are ignored, so passing the spans view's trace ID list to both views
+    is harmless, including against a spans view that predates the list."""
+    reads = [
+        line
+        for line in _template_text(_VERIFY).splitlines()
+        if "SELECT count() FROM" in line and "$VIEW(" in line
+    ]
+    assert len(reads) == 1, "expected exactly one view read probe"
+    for argument in ("project_id = ", "start_time = ", "end_time = ", "trace_ids = []"):
+        assert argument in reads[0], "the view read probe does not pass %s" % argument.split()[0]
+
+
 def test_passwords_are_not_embedded_as_sql_literals():
     """A quote or backslash in a secret would otherwise alter the DDL."""
     text = _template_text(_PROVISION)
