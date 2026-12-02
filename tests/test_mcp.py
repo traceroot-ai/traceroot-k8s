@@ -128,3 +128,64 @@ def test_web_trusts_the_configured_proxies(env_by_deployment):
     envs = env_by_deployment("--set", "web.trustedProxyCidrs=10.0.0.0/16")
     web = next(env for name, env in envs.items() if name.endswith("-web"))
     assert _value(web, "AUTH_TRUSTED_PROXY_CIDRS") == "10.0.0.0/16"
+
+
+def _render_docs(*extra: str) -> list[dict]:
+    out = subprocess.run(
+        ["helm", "template", "traceroot", _CHART, "--set", "ingress.host=example.com", *extra],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [doc for doc in yaml.safe_load_all(out) if doc]
+
+
+_MCP_ON = (
+    "--set", "mcp.enabled=true",
+    "--set", "mcp.host=mcp.example.com",
+    "--set", "betterAuth.url=https://example.com",
+    "--set", "serviceAccount.create=true",
+    "--set", "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn=arn:aws:iam::1:role/app",
+)  # fmt: skip
+
+
+def test_mcp_runs_under_its_own_service_account_with_no_aws_role_or_token():
+    docs = _render_docs(*_MCP_ON)
+    mcp = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "traceroot-mcp")
+    pod = mcp["spec"]["template"]["spec"]
+    assert pod["serviceAccountName"] == "traceroot-mcp"
+    assert pod["automountServiceAccountToken"] is False
+    account = next(
+        d for d in docs if d["kind"] == "ServiceAccount" and d["metadata"]["name"] == "traceroot-mcp"
+    )
+    assert "annotations" not in account["metadata"]
+    assert account["automountServiceAccountToken"] is False
+
+
+def test_mcp_runs_as_non_root_with_a_read_only_filesystem_and_no_capabilities():
+    docs = _render_docs(*_MCP_ON)
+    mcp = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "traceroot-mcp")
+    pod = mcp["spec"]["template"]["spec"]
+    assert pod["securityContext"] == {"runAsNonRoot": True, "runAsUser": 1000, "runAsGroup": 1000}
+    assert pod["containers"][0]["securityContext"] == {
+        "readOnlyRootFilesystem": True,
+        "allowPrivilegeEscalation": False,
+        "capabilities": {"drop": ["ALL"]},
+    }
+
+
+def test_mcp_receives_only_its_own_entries_of_additional_env(env_by_deployment):
+    envs = env_by_deployment(
+        *_MCP_ON,
+        "--set", "additionalEnv[0].name=RESEND_API_KEY",
+        "--set", "additionalEnv[0].value=secret",
+        "--set", "additionalEnv[1].name=MCP_FEEDBACK_SLACK_WEBHOOK_URL",
+        "--set", "additionalEnv[1].valueFrom.secretKeyRef.name=traceroot-slack",
+        "--set", "additionalEnv[1].valueFrom.secretKeyRef.key=mcp-feedback-webhook-url",
+    )
+    assert "RESEND_API_KEY" not in envs["traceroot-mcp"]
+    assert envs["traceroot-mcp"]["MCP_FEEDBACK_SLACK_WEBHOOK_URL"]["valueFrom"] == {
+        "secretKeyRef": {"name": "traceroot-slack", "key": "mcp-feedback-webhook-url"}
+    }
+    # Every other service still gets the whole list.
+    assert envs["traceroot-web"]["RESEND_API_KEY"]["value"] == "secret"
