@@ -1,5 +1,17 @@
 {{- include "traceroot.mcp.validate" . }}
 {{- if .Values.mcp.enabled }}
+# Its own ServiceAccount, with no annotations: the shared one carries the IAM
+# role for the trace bucket (IRSA), and the MCP server, which takes requests
+# from the internet and holds nothing of its own, has no use for AWS access.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "traceroot.fullname" . }}-mcp
+  labels:
+    {{- include "traceroot.labels" . | nindent 4 }}
+    app: mcp
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,11 +31,23 @@ spec:
         {{- include "traceroot.selectorLabels" . | nindent 8 }}
         app: mcp
     spec:
-      serviceAccountName: {{ .Values.serviceAccount.name }}
+      serviceAccountName: {{ include "traceroot.fullname" . }}-mcp
+      automountServiceAccountToken: false
+      # The image runs as its node user (uid 1000).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
       containers:
         - name: mcp
           image: "{{ .Values.mcp.image.repository }}:{{ .Values.mcp.image.tag }}"
           imagePullPolicy: {{ .Values.imagePullPolicy }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - containerPort: {{ .Values.mcp.port }}
           env:
@@ -56,8 +80,13 @@ spec:
             - name: MCP_MAX_RESULT_CHARS
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.additionalEnv }}
-            {{- toYaml . | nindent 12 }}
+            # Of additionalEnv, only the MCP server's own settings (MCP_*): the
+            # list also carries other services' secrets, which this pod must
+            # not hold.
+            {{- range .Values.additionalEnv }}
+            {{- if hasPrefix "MCP_" .name }}
+            - {{- toYaml . | nindent 14 }}
+            {{- end }}
             {{- end }}
           readinessProbe:
             httpGet:
