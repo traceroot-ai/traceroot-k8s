@@ -1,0 +1,37 @@
+{{- include "traceroot.mcp.validate" . }}
+{{- if and .Values.mcp.enabled .Values.mcp.securityGroupIds }}
+# Runs the MCP pods in their own security groups instead of the cluster group.
+# The policy applies only to pods scheduled after it exists, and Helm creates an
+# unknown kind after the Deployment, so as a plain resource the first pods could
+# start in the cluster group and stay there. A pre-install/pre-upgrade hook is in
+# place before any Deployment is touched.
+#
+# The cost of a hook: Helm does not own it, so neither `helm uninstall` nor
+# removing the ids deletes it (delete it by hand: kubectl delete
+# securitygrouppolicy <release>-mcp). Accepted because a leftover policy only
+# matches this release's MCP pods and keeps them in the restricted groups, or
+# stops them starting if the groups are gone: it never widens their access.
+apiVersion: vpcresources.k8s.aws/v1beta1
+kind: SecurityGroupPolicy
+metadata:
+  name: {{ include "traceroot.fullname" . }}-mcp
+  labels:
+    {{- include "traceroot.labels" . | nindent 4 }}
+    app: mcp
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    # After the migration Jobs, so an upgrade whose migration fails leaves the
+    # policy as it was. Every pre-install/pre-upgrade hook precedes the Deployment.
+    "helm.sh/hook-weight": "10"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "traceroot.selectorLabels" . | nindent 6 }}
+      app: mcp
+  securityGroups:
+    groupIds:
+      {{- range .Values.mcp.securityGroupIds }}
+      - {{ toString . | quote }}
+      {{- end }}
+{{- end }}

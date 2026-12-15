@@ -27,6 +27,12 @@ spec:
       app: mcp
   template:
     metadata:
+      {{- with .Values.mcp.securityGroupIds }}
+      # A SecurityGroupPolicy applies only to pods scheduled after it changes,
+      # so a change of ids replaces the pods.
+      annotations:
+        checksum/security-group-ids: {{ sortAlpha . | join "," | sha256sum | trunc 16 }}
+      {{- end }}
       labels:
         {{- include "traceroot.selectorLabels" . | nindent 8 }}
         app: mcp

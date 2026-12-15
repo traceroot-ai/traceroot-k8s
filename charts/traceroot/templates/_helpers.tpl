@@ -152,5 +152,18 @@ here once, not typed per service.
 {{- if or (ne $auth.scheme "https") (not $auth.host) $auth.query $auth.fragment -}}
 {{- fail "mcp.enabled needs betterAuth.url, the web app's public https URL (the OAuth issuer is derived from it)" -}}
 {{- end -}}
+{{- /* A malformed id is accepted by the API server and only fails when a pod starts. */ -}}
+{{- $sgs := .Values.mcp.securityGroupIds | default list -}}
+{{- if not (kindIs "slice" $sgs) -}}
+{{- fail (printf "mcp.securityGroupIds must be a list of security group ids, got %v (%s)" $sgs (kindOf $sgs)) -}}
+{{- end -}}
+{{- if gt (len $sgs) 5 -}}
+{{- fail (printf "mcp.securityGroupIds takes at most 5 ids (the SecurityGroupPolicy limit), got %d" (len $sgs)) -}}
+{{- end -}}
+{{- range $sgs -}}
+{{- if not (regexMatch "^sg-[0-9a-f]{8,17}$" (toString .)) -}}
+{{- fail (printf "mcp.securityGroupIds entries must be security group ids matching ^sg-[0-9a-f]{8,17}$, got %q" (toString .)) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}

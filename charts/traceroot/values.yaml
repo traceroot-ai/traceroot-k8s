@@ -130,6 +130,18 @@ mcp:
   googleConnectedAppsTokens: ""
   # Longest tool result in characters; empty keeps the server's default (80000).
   maxResultChars: ""
+  # EKS only (pods on Fargate, or nodes with pod ENIs): up to 5 security group ids
+  # that the MCP pods run in instead of the cluster security group, so a server
+  # that takes requests from the internet cannot reach the databases. Rendered as
+  # a SecurityGroupPolicy; empty renders nothing and keeps the cluster group.
+  # The groups are created outside this chart and must exist before the pods
+  # start, or the pods fail to start. They replace the cluster group entirely, so
+  # between them they must allow: DNS (53, UDP and TCP) to CoreDNS, the cluster
+  # control plane, rest and web on their ports (whose own group must accept the
+  # MCP group), image pulls from the registry, and inbound on port from the load
+  # balancer. Removing ids later leaves the policy behind: delete it by hand with
+  # kubectl delete securitygrouppolicy <release>-mcp.
+  securityGroupIds: []
   resources:
     requests:
       cpu: "250m"
