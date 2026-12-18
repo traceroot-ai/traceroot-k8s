@@ -46,7 +46,8 @@ spec:
               # in /proc for anything sharing a namespace. The admin is exported; the
               # read-only user is set per call, since both clients run in this script.
               export CLICKHOUSE_PASSWORD="${CLICKHOUSE_ADMIN_PASSWORD}"
-              CH_ADMIN=(clickhouse-client --host "$HOST" --port 9000
+              # Metadata probes must read current state even when the admin defaults to caching.
+              CH_ADMIN=(clickhouse-client --host "$HOST" --port 9000 --use_query_cache 0
                         --user "{{ include "traceroot.sqlGateway.shellSafe" (dict "name" "clickhouse.auth.username" "value" .Values.clickhouse.auth.username) }}")
               # No per-query settings here on purpose. This user runs under a
               # readonly = 1 profile whose caps are CONST, so the server rejects any
@@ -168,7 +169,7 @@ spec:
               # and still readonly. The values are what bound a query, so the values are
               # what is compared. toUInt64 because max_execution_time is a Float64
               # setting and prints as 30 here but 30. in DDL.
-              CAPS_EXPECTED=$(printf '1\t%s\t%s\t%s\t%s' \
+              CAPS_EXPECTED=$(printf '1\t%s\t%s\t%s\t%s\t0' \
                 "{{ include "traceroot.sqlGateway.limit" (dict "name" "maxExecutionTime" "value" .Values.sqlGateway.limits.maxExecutionTime) }}" \
                 "{{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultRows" "value" .Values.sqlGateway.limits.maxResultRows) }}" \
                 "{{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultBytes" "value" .Values.sqlGateway.limits.maxResultBytes) }}" \
@@ -178,18 +179,35 @@ spec:
                        toUInt64(getSetting('max_execution_time')),
                        toUInt64(getSetting('max_result_rows')),
                        toUInt64(getSetting('max_result_bytes')),
-                       toUInt64(getSetting('max_memory_usage'))
+                       toUInt64(getSetting('max_memory_usage')),
+                       toUInt64(getSetting('use_query_cache'))
                 FORMAT TSV" 2>&1); then
                 echo "FAIL: could not read the effective settings of {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.readonlyUser" "value" .Values.sqlGateway.readonlyUser) }}:"
                 printf '%s\n' "$CAPS"; FAILED=1
               elif [ "$CAPS" != "$CAPS_EXPECTED" ]; then
-                echo "FAIL: the caps in force are not the ones this release configured."
-                echo "  readonly, max_execution_time, max_result_rows, max_result_bytes, max_memory_usage"
+                echo "FAIL: the effective gateway settings differ from the configured profile."
+                echo "  readonly, max_execution_time, max_result_rows, max_result_bytes, max_memory_usage, use_query_cache"
                 echo "  expected: $CAPS_EXPECTED"
                 echo "  in force: $CAPS"
                 FAILED=1
               else
-                echo "OK: {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.readonlyUser" "value" .Values.sqlGateway.readonlyUser) }} runs under readonly = 1 with the configured caps"
+                echo "OK: {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.readonlyUser" "value" .Values.sqlGateway.readonlyUser) }} runs under readonly = 1 with the configured caps and query cache off"
+              fi
+
+              # A read-only session reports every setting as read-only. Check the explicit
+              # constraint on the configured profile independently of the session value.
+              PROFILE="{{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.settingsProfile" "value" .Values.sqlGateway.settingsProfile) }}"
+              if ! PIN=$("${CH_ADMIN[@]}" --query "
+                SELECT value, writability FROM system.settings_profile_elements
+                WHERE profile_name = '$PROFILE' AND setting_name = 'use_query_cache'
+                FORMAT TSV" 2>&1); then
+                echo "FAIL: could not read the query cache constraint on $PROFILE:"
+                printf '%s\n' "$PIN"; FAILED=1
+              elif [ "$PIN" != $'0\tCONST' ]; then
+                echo "FAIL: $PROFILE must set use_query_cache = 0 CONST (found: ${PIN:-missing})"
+                FAILED=1
+              else
+                echo "OK: $PROFILE locks the query cache off"
               fi
 
               # And the caps are CONST, so no query can raise one. Proven by trying:

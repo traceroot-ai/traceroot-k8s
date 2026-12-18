@@ -53,7 +53,8 @@ spec:
               # Password through the environment, not argv: a --password argument is
               # readable in /proc/<pid>/cmdline for anything that can see the process.
               export CLICKHOUSE_PASSWORD="${CLICKHOUSE_ADMIN_PASSWORD}"
-              CH=(clickhouse-client --host "{{ include "traceroot.clickhouse.hostname" . }}" --port 9000
+              # Read live access metadata throughout the upgrade, including on cache-enabled servers.
+              CH=(clickhouse-client --host "{{ include "traceroot.clickhouse.hostname" . }}" --port 9000 --use_query_cache 0
                   --user "{{ include "traceroot.sqlGateway.shellSafe" (dict "name" "clickhouse.auth.username" "value" .Values.clickhouse.auth.username) }}")
 
               # Passwords are sent as their SHA-256 hash rather than as literals, so no
@@ -168,12 +169,14 @@ spec:
               printf '%s\n' "
                 CREATE SETTINGS PROFILE IF NOT EXISTS {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.settingsProfile" "value" .Values.sqlGateway.settingsProfile) }} SETTINGS
                     readonly = 1,
+                    use_query_cache = 0 CONST,
                     max_execution_time = {{ include "traceroot.sqlGateway.limit" (dict "name" "maxExecutionTime" "value" .Values.sqlGateway.limits.maxExecutionTime) }} CONST,
                     max_result_rows = {{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultRows" "value" .Values.sqlGateway.limits.maxResultRows) }} CONST,
                     max_result_bytes = {{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultBytes" "value" .Values.sqlGateway.limits.maxResultBytes) }} CONST,
                     max_memory_usage = {{ include "traceroot.sqlGateway.limit" (dict "name" "maxMemoryUsage" "value" .Values.sqlGateway.limits.maxMemoryUsage) }} CONST;
                 ALTER SETTINGS PROFILE {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.settingsProfile" "value" .Values.sqlGateway.settingsProfile) }} SETTINGS
                     readonly = 1,
+                    use_query_cache = 0 CONST,
                     max_execution_time = {{ include "traceroot.sqlGateway.limit" (dict "name" "maxExecutionTime" "value" .Values.sqlGateway.limits.maxExecutionTime) }} CONST,
                     max_result_rows = {{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultRows" "value" .Values.sqlGateway.limits.maxResultRows) }} CONST,
                     max_result_bytes = {{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultBytes" "value" .Values.sqlGateway.limits.maxResultBytes) }} CONST,

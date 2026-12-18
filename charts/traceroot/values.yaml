@@ -249,8 +249,8 @@ sqlGateway:
   # hands its credentials to rest, which an installation that does not serve the
   # public endpoint has no reason to do.
   enabled: false
-  # Also runs a hook after the migration that asserts the views carry the expected
-  # definer and that the read-only user is refused the physical tables.
+  # Also runs a hook after the migration that checks the views' definer, the
+  # read-only user's grants and limits, and that its query cache is locked off.
   #
   # Default false. The hook runs at pre-upgrade, so a gateway drift would otherwise
   # fail the whole release and leave Helm in pending-upgrade, including for an upgrade
