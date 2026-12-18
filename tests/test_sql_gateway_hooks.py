@@ -207,8 +207,10 @@ def test_every_configured_cap_is_verified_not_just_readonly():
     with a cap widened: readonly = 1 refuses any override whatever the values are."""
     text = _template_text(_VERIFY)
     assert "CAPS_EXPECTED" in text and '[ "$CAPS" != "$CAPS_EXPECTED" ]' in text
-    for cap in ("readonly", "max_execution_time", "max_result_rows", "max_result_bytes", "max_memory_usage"):
+    for cap in ("readonly", "max_execution_time", "max_result_rows", "max_result_bytes",
+                "max_memory_usage", "use_query_cache"):
         assert "getSetting('%s')" % cap in text, "%s is never read back" % cap
+    assert "readonly FROM system.settings WHERE name = 'use_query_cache'" in " ".join(text.split())
     for limit in ("maxExecutionTime", "maxResultRows", "maxResultBytes", "maxMemoryUsage"):
         assert '"name" "%s"' % limit in text, "%s is not compared against the server" % limit
     # Through the helper, which renders an integer. A large float64 renders in exponent
@@ -668,6 +670,7 @@ class TestRendered:
         """
         script = self._provision_script(*self.ENABLED)
         for cap, value in (
+            ("use_query_cache", 0),
             ("max_execution_time", 30),
             ("max_result_rows", 100000),
             ("max_result_bytes", 536870912),
@@ -833,7 +836,7 @@ case "$q" in
     printf 'GRANT SELECT ON default.spans_public_v1 TO sql_gateway_ro\n'
     printf 'GRANT SELECT ON default.traces_public_v1 TO sql_gateway_ro\n'
     ${EXTRA_GRANT:+printf '%s\n' "$EXTRA_GRANT"} ;;
-  *"getSetting('readonly')"*) printf '%s\\n' "${CAPS:-1\t30\t100000\t536870912\t4294967296}" ;;
+  *"getSetting('readonly')"*) printf '%s\\n' "${CAPS:-1\t30\t100000\t536870912\t4294967296\t0\t1}" ;;
   *"SETTINGS max_result_rows"*) echo "Code: 164. DB::Exception: READONLY" >&2; exit 1 ;;
   *) : ;;
 esac
@@ -867,8 +870,10 @@ exit 0
         [
             ("everything healthy", {}, 0),
             ("view owned by someone else", {"DEFINER": "default"}, 1),
-            ("settings profile detached", {"CAPS": "0\t0\t0\t0\t0"}, 1),
-            ("one cap quietly widened", {"CAPS": "1\t30\t100000\t536870912\t42949672960"}, 1),
+            ("settings profile detached", {"CAPS": "0\t0\t0\t0\t0\t0\t0"}, 1),
+            ("one cap quietly widened", {"CAPS": "1\t30\t100000\t536870912\t42949672960\t0\t1"}, 1),
+            ("query cache enabled", {"CAPS": "1\t30\t100000\t536870912\t4294967296\t1\t1"}, 1),
+            ("query cache off but unconstrained", {"CAPS": "1\t30\t100000\t536870912\t4294967296\t0\t0"}, 1),
             ("read-only account widened", {"EXTRA_GRANT": "GRANT SELECT ON default.spans TO sql_gateway_ro"}, 1),
         ],
     )

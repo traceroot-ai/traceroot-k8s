@@ -168,7 +168,9 @@ spec:
               # and still readonly. The values are what bound a query, so the values are
               # what is compared. toUInt64 because max_execution_time is a Float64
               # setting and prints as 30 here but 30. in DDL.
-              CAPS_EXPECTED=$(printf '1\t%s\t%s\t%s\t%s' \
+              # The last two columns check the cache value and its CONST constraint
+              # in the gateway user's session. The server default can also be zero.
+              CAPS_EXPECTED=$(printf '1\t%s\t%s\t%s\t%s\t0\t1' \
                 "{{ include "traceroot.sqlGateway.limit" (dict "name" "maxExecutionTime" "value" .Values.sqlGateway.limits.maxExecutionTime) }}" \
                 "{{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultRows" "value" .Values.sqlGateway.limits.maxResultRows) }}" \
                 "{{ include "traceroot.sqlGateway.limit" (dict "name" "maxResultBytes" "value" .Values.sqlGateway.limits.maxResultBytes) }}" \
@@ -178,18 +180,22 @@ spec:
                        toUInt64(getSetting('max_execution_time')),
                        toUInt64(getSetting('max_result_rows')),
                        toUInt64(getSetting('max_result_bytes')),
-                       toUInt64(getSetting('max_memory_usage'))
+                       toUInt64(getSetting('max_memory_usage')),
+                       toUInt64(getSetting('use_query_cache')),
+                       readonly
+                FROM system.settings
+                WHERE name = 'use_query_cache'
                 FORMAT TSV" 2>&1); then
                 echo "FAIL: could not read the effective settings of {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.readonlyUser" "value" .Values.sqlGateway.readonlyUser) }}:"
                 printf '%s\n' "$CAPS"; FAILED=1
               elif [ "$CAPS" != "$CAPS_EXPECTED" ]; then
-                echo "FAIL: the caps in force are not the ones this release configured."
-                echo "  readonly, max_execution_time, max_result_rows, max_result_bytes, max_memory_usage"
+                echo "FAIL: the effective gateway settings differ from the configured profile."
+                echo "  readonly, max_execution_time, max_result_rows, max_result_bytes, max_memory_usage, use_query_cache, cache_const"
                 echo "  expected: $CAPS_EXPECTED"
                 echo "  in force: $CAPS"
                 FAILED=1
               else
-                echo "OK: {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.readonlyUser" "value" .Values.sqlGateway.readonlyUser) }} runs under readonly = 1 with the configured caps"
+                echo "OK: {{ include "traceroot.sqlGateway.identifier" (dict "name" "sqlGateway.readonlyUser" "value" .Values.sqlGateway.readonlyUser) }} runs under readonly = 1 with the configured caps and query cache locked off"
               fi
 
               # And the caps are CONST, so no query can raise one. Proven by trying:
