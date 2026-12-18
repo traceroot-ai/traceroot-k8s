@@ -210,7 +210,6 @@ def test_every_configured_cap_is_verified_not_just_readonly():
     for cap in ("readonly", "max_execution_time", "max_result_rows", "max_result_bytes",
                 "max_memory_usage", "use_query_cache"):
         assert "getSetting('%s')" % cap in text, "%s is never read back" % cap
-    assert "readonly FROM system.settings WHERE name = 'use_query_cache'" in " ".join(text.split())
     for limit in ("maxExecutionTime", "maxResultRows", "maxResultBytes", "maxMemoryUsage"):
         assert '"name" "%s"' % limit in text, "%s is not compared against the server" % limit
     # Through the helper, which renders an integer. A large float64 renders in exponent
@@ -417,6 +416,13 @@ class TestRendered:
         assert "database = 'analytics'" in rendered, "the orphan-grant scan is still on default"
         assert rendered.count('value: "analytics"') >= 4, "a Deployment or the migrate Job is hardcoded"
         assert "9000/default" not in rendered, "the migration DSN is hardcoded to default"
+
+    def test_cache_probe_uses_the_configured_profile(self):
+        jobs = self._render(*self.ENABLED, "--set", "sqlGateway.settingsProfile=custom_gateway")
+        verify = next(job for job in jobs if _VERIFY in job["metadata"]["name"])
+        script = verify["spec"]["template"]["spec"]["containers"][0]["args"][0]
+        assert 'PROFILE="custom_gateway"' in script
+        assert "WHERE profile_name = '$PROFILE' AND setting_name = 'use_query_cache'" in script
 
     def test_view_probes_pass_the_time_range(self):
         """Every call the verify hook makes to a public view must pass start_time and end_time.
@@ -818,15 +824,18 @@ class TestRendered:
         if name == "scan failed":
             assert "OK:" not in out, "a scan that never ran reported the all-clear: %s" % out
 
-    # A stub on PATH rather than a shell function: CH_RO is built as
-    # `env VAR=... clickhouse-client`, and env execs the real binary, so a function
-    # would only ever stub the admin half of the script.
+    # Exercise both the admin and gateway sessions with their rendered command-line flags.
     _STUB = """#!/usr/bin/env bash
-q=""
+q="" user="" cache=""
 while [ $# -gt 0 ]; do
-  if [ "$1" = "--query" ]; then q="$2"; shift; fi
+  case "$1" in
+    --query) q="$2"; shift ;;
+    --user) user="$2"; shift ;;
+    --use_query_cache) cache="$2"; shift ;;
+  esac
   shift
 done
+case "$user:$cache" in default:0|sql_gateway_ro:) ;; *) exit 1 ;; esac
 case "$q" in
   *"SELECT version()"*) echo "25.2.1" ;;
   *"SHOW CREATE VIEW"*) v="${q##* }"; printf '%s\\n' "CREATE VIEW ${v}\\nDEFINER = ${DEFINER:-sql_gateway_writer} SQL SECURITY DEFINER\\nAS SELECT 1" ;;
@@ -836,7 +845,12 @@ case "$q" in
     printf 'GRANT SELECT ON default.spans_public_v1 TO sql_gateway_ro\n'
     printf 'GRANT SELECT ON default.traces_public_v1 TO sql_gateway_ro\n'
     ${EXTRA_GRANT:+printf '%s\n' "$EXTRA_GRANT"} ;;
-  *"getSetting('readonly')"*) printf '%s\\n' "${CAPS:-1\t30\t100000\t536870912\t4294967296\t0\t1}" ;;
+  *"getSetting('readonly')"*)
+    [ "$user" = "sql_gateway_ro" ] || exit 1
+    printf '%s\\n' "${CAPS:-1\t30\t100000\t536870912\t4294967296\t0}" ;;
+  *"SELECT value, writability FROM system.settings_profile_elements"*)
+    [ "$user" = "default" ] || exit 1
+    printf '%s\\n' "${PIN-0\tCONST}" ;;
   *"SETTINGS max_result_rows"*) echo "Code: 164. DB::Exception: READONLY" >&2; exit 1 ;;
   *) : ;;
 esac
@@ -870,10 +884,12 @@ exit 0
         [
             ("everything healthy", {}, 0),
             ("view owned by someone else", {"DEFINER": "default"}, 1),
-            ("settings profile detached", {"CAPS": "0\t0\t0\t0\t0\t0\t0"}, 1),
-            ("one cap quietly widened", {"CAPS": "1\t30\t100000\t536870912\t42949672960\t0\t1"}, 1),
-            ("query cache enabled", {"CAPS": "1\t30\t100000\t536870912\t4294967296\t1\t1"}, 1),
-            ("query cache off but unconstrained", {"CAPS": "1\t30\t100000\t536870912\t4294967296\t0\t0"}, 1),
+            ("settings profile detached", {"CAPS": "0\t0\t0\t0\t0\t0"}, 1),
+            ("one cap quietly widened", {"CAPS": "1\t30\t100000\t536870912\t42949672960\t0"}, 1),
+            ("query cache active for gateway", {"CAPS": "1\t30\t100000\t536870912\t4294967296\t1"}, 1),
+            ("query cache missing from profile", {"PIN": ""}, 1),
+            ("query cache unconstrained", {"PIN": "0\t\\N"}, 1),
+            ("query cache pinned on", {"PIN": "1\tCONST"}, 1),
             ("read-only account widened", {"EXTRA_GRANT": "GRANT SELECT ON default.spans TO sql_gateway_ro"}, 1),
         ],
     )

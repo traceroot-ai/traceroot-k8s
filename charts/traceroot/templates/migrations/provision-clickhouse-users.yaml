@@ -53,7 +53,8 @@ spec:
               # Password through the environment, not argv: a --password argument is
               # readable in /proc/<pid>/cmdline for anything that can see the process.
               export CLICKHOUSE_PASSWORD="${CLICKHOUSE_ADMIN_PASSWORD}"
-              CH=(clickhouse-client --host "{{ include "traceroot.clickhouse.hostname" . }}" --port 9000
+              # Read live access metadata throughout the upgrade, including on cache-enabled servers.
+              CH=(clickhouse-client --host "{{ include "traceroot.clickhouse.hostname" . }}" --port 9000 --use_query_cache 0
                   --user "{{ include "traceroot.sqlGateway.shellSafe" (dict "name" "clickhouse.auth.username" "value" .Values.clickhouse.auth.username) }}")
 
               # Passwords are sent as their SHA-256 hash rather than as literals, so no
