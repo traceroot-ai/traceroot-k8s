@@ -333,6 +333,10 @@ sqlGateway:
   # else in the release is affected: only the public endpoint uses this account.
   secretKeys:
     readonlyPassword: "clickhouse-ro-password"
+  # TEMPORARY: the profile also sets compatibility = '26.4', so customer SQL keeps its
+  # date rules across the server upgrade: 26.5 and later read '09/10/2026' as 9 October
+  # instead of refusing it. Remove it together with the same line in traceroot's
+  # sql_gateway_readonly.sql and client.py.
   # Caps applied to the read-only profile, enforced by ClickHouse rather than by
   # the application. CONST in the profile stops a caller raising them per query.
   limits:

@@ -691,6 +691,9 @@ class TestRendered:
                 "%s rendered in exponent form" % cap
             )
         assert "readonly = 1" in script
+        assert script.count("compatibility = '26.4'") == 2, (
+            "customer SQL must keep its date rules on new and existing installs"
+        )
         assert script.count("SETTINGS PROFILE 'sql_readonly_profile'") == 2, (
             "the read-only user must carry the profile on both CREATE and ALTER"
         )
