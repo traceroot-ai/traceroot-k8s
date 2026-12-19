@@ -184,7 +184,7 @@ clickhouse:
   # The bundled ClickHouse image already grants its admin CREATE USER, ALTER USER
   # and SET DEFINER, which is everything the SQL gateway's provisioning needs, so
   # nothing extra is required here for the default deployment. Verified directly
-  # against bitnamilegacy/clickhouse:25.2.1-debian-12-r0.
+  # against clickhouse/clickhouse-server:26.8.68.13.
   #
   # An external ClickHouse whose admin is narrower can be granted it explicitly,
   # which is why this is documented rather than assumed:
@@ -196,8 +196,66 @@ clickhouse:
   #     </clickhouse>
   # Left unset by default: the chart should not widen an admin that does not need
   # it, and setting it forces a ClickHouse pod restart.
+  #
+  # The official image. Docker Hub's bitnami/clickhouse is gone and bitnamilegacy
+  # stopped at 25.7, so neither gets security fixes. Pin repository and tag
+  # together: an override of one alone names an image that does not exist.
   image:
-    repository: bitnamilegacy/clickhouse
+    repository: clickhouse/clickhouse-server
+    tag: "26.8.68.13"
+  # The subchart was written for the Bitnami image. This start script gives the
+  # official image the same contract, so an existing release upgrades in place:
+  # same data directory and user (1001), same CLICKHOUSE_ADMIN_* variables, same
+  # extraOverrides / usersExtraOverrides mounts, logs on stdout. It also keeps
+  # async_insert off, as it was in 25.2: on by default since 26.3, it holds small
+  # inserts back to batch them, which makes each one slower.
+  command: ["/bin/bash", "-ec"]
+  args:
+    - |
+      conf=/opt/bitnami/clickhouse/etc
+      data=/bitnami/clickhouse/data
+      mkdir -p "$data"
+      cp -rL /etc/clickhouse-server/. "$conf/"
+      sed -i "s#/var/lib/clickhouse/#$data/#g" "$conf/config.xml"
+      cat > "$conf/config.d/00-base.xml" <<'XML'
+      <clickhouse>
+        <logger><log remove="1"/><errorlog remove="1"/><console>1</console></logger>
+        <http_port from_env="CLICKHOUSE_HTTP_PORT" replace="1"/>
+        <tcp_port from_env="CLICKHOUSE_TCP_PORT" replace="1"/>
+        <mysql_port from_env="CLICKHOUSE_MYSQL_PORT" replace="1"/>
+        <postgresql_port from_env="CLICKHOUSE_POSTGRESQL_PORT" replace="1"/>
+        <interserver_http_port from_env="CLICKHOUSE_INTERSERVER_HTTP_PORT" replace="1"/>
+        <remote_servers replace="1"/>
+        <send_crash_reports><enabled>false</enabled><send_logical_errors>false</send_logical_errors></send_crash_reports>
+      </clickhouse>
+      XML
+      if [ "$CLICKHOUSE_ADMIN_USER" = default ]; then remove=; else remove='<default remove="remove"/>'; fi
+      cat > "$conf/users.d/00-admin.xml" <<XML
+      <clickhouse>
+        <users>
+          $remove
+          <$CLICKHOUSE_ADMIN_USER>
+            <password from_env="CLICKHOUSE_ADMIN_PASSWORD" replace="1"/>
+            <networks replace="1"><ip>::/0</ip></networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <access_management>1</access_management>
+          </$CLICKHOUSE_ADMIN_USER>
+        </users>
+        <profiles><default><async_insert>0</async_insert></default></profiles>
+      </clickhouse>
+      XML
+      # The subchart mounts each override ConfigMap or Secret in its own subfolder,
+      # which ClickHouse does not read, so copy the files up one level.
+      for dir in conf.d config.d users.d; do
+        [ -d "/bitnami/clickhouse/etc/$dir" ] || continue
+        find "/bitnami/clickhouse/etc/$dir" \( -type f -o -type l \) -name '*.xml' -exec cp -L {} "$conf/${dir/conf.d/config.d}/" \;
+      done
+      # The Bitnami image ran in Etc/UTC, this one in UTC. The API's ClickHouse client
+      # returns timestamps with an offset for the first and without one for the second.
+      export TZ=Etc/UTC
+      cd "$data"
+      exec clickhouse-server --config-file="$conf/config.xml"
   auth:
     username: default
     existingSecret: "traceroot"
@@ -283,13 +341,12 @@ sqlGateway:
     maxResultBytes: 536870912
     maxMemoryUsage: 4294967296
   # Supplies clickhouse-client for the two hooks; no extra registry or build is
-  # involved. Same repository as the deployed server, but pinned independently,
-  # because clickhouse.image.tag is unset and the server's tag comes from the
-  # subchart default. Keep this in step with the server version when that moves —
-  # a client far ahead of or behind the server is the failure this pin guards.
+  # involved. Same image as the deployed server. Keep it in step with
+  # clickhouse.image: a client far ahead of or behind the server is the failure
+  # this pin guards.
   image:
-    repository: bitnamilegacy/clickhouse
-    tag: 25.2.1-debian-12-r0
+    repository: clickhouse/clickhouse-server
+    tag: "26.8.68.13"
 
 # --- Secrets (managed by Terraform) ---
 secrets:

@@ -154,3 +154,14 @@ here once, not typed per service.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+The start script in clickhouse.args needs the official image. A values file written
+for an older chart that still names a Bitnami repository would render an image that
+does not exist, and the StatefulSet would replace a working pod with it.
+*/}}
+{{- define "traceroot.clickhouse.checkImage" -}}
+{{- if and .Values.clickhouse.deploy (contains "bitnami" .Values.clickhouse.image.repository) -}}
+{{- fail "clickhouse.image.repository still names a Bitnami image. Remove the override: this chart runs clickhouse/clickhouse-server." -}}
+{{- end -}}
+{{- end -}}
