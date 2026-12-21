@@ -24,7 +24,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: migrate
-          image: "{{ .Values.migrations.postgres.image.repository }}:{{ .Values.migrations.postgres.image.tag }}"
+          image: "{{ .Values.migrations.postgres.image.repository }}:{{ .Values.migrations.postgres.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           env:
             - name: DATABASE_URL

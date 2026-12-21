@@ -17,8 +17,8 @@ web:
   # Ingress routes this path to REST. Split hosts need a public URL and REST CORS.
   publicApiUrl: /api/v1
   image:
-    repository: ""
-    tag: "latest"
+    repository: ghcr.io/traceroot-ai/traceroot-web
+    tag: ""
   replicas: 1
   port: 3000
   # Path the load balancer probes. Must answer 200 without a session: the
@@ -39,8 +39,8 @@ web:
 
 rest:
   image:
-    repository: ""
-    tag: "latest"
+    repository: ghcr.io/traceroot-ai/traceroot-rest
+    tag: ""
   replicas: 1
   port: 8000
   # Path the load balancer probes; FastAPI answers 404 on / so the controller
@@ -56,8 +56,8 @@ rest:
 
 worker:
   image:
-    repository: ""
-    tag: "latest"
+    repository: ghcr.io/traceroot-ai/traceroot-worker
+    tag: ""
   replicas: 1
   pollIntervalSeconds: "5"
   batchSize: "100"
@@ -70,6 +70,7 @@ worker:
       memory: "1Gi"
 
 billing:
+  enabled: false
   image:
     repository: ""
     tag: "latest"
@@ -85,8 +86,8 @@ billing:
 
 agent:
   image:
-    repository: ""
-    tag: "latest"
+    repository: ghcr.io/traceroot-ai/traceroot-agent
+    tag: ""
   replicas: 1
   port: 8100
   resources:
@@ -99,8 +100,8 @@ agent:
 
 detector:
   image:
-    repository: ""
-    tag: "latest"
+    repository: ghcr.io/traceroot-ai/traceroot-detector
+    tag: ""
   replicas: 1
   # Per-attempt LLM eval timeout (ms). High enough to absorb slow/throttled
   # BYOK providers (e.g. Z.AI glm) so their evals complete instead of timing out.
@@ -122,8 +123,8 @@ mcp:
   enabled: false
   host: ""
   image:
-    repository: ""
-    tag: "latest"
+    repository: ghcr.io/traceroot-ai/traceroot-mcp
+    tag: ""
   replicas: 1
   port: 8200
   # Domain-verification values for app directories; empty serves 404.
@@ -224,12 +225,12 @@ migrations:
   retainFinishedSeconds: 604800
   postgres:
     image:
-      repository: ""
-      tag: "latest"
+      repository: ghcr.io/traceroot-ai/traceroot-migrate-postgres
+      tag: ""
   clickhouse:
     image:
-      repository: ""
-      tag: "latest"
+      repository: ghcr.io/traceroot-ai/traceroot-migrate-clickhouse
+      tag: ""
 
 # --- Public SQL gateway (optional) ---
 # Provisions two dedicated ClickHouse identities: a writer that owns the curated
@@ -325,7 +326,7 @@ betterAuth:
   url: ""
 
 # --- Feature flags ---
-enableBilling: "true"
+enableBilling: "false"
 
 # --- Sandbox provider ---
 sandboxProvider: "daytona"
