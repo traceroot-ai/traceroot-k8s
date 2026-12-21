@@ -64,7 +64,7 @@ spec:
             - name: BACKEND_INTERNAL_URL
               value: "http://{{ include "traceroot.fullname" . }}-rest:{{ .Values.rest.port }}"
             - name: NEXT_PUBLIC_API_URL
-              value: "http://{{ include "traceroot.fullname" . }}-rest:{{ .Values.rest.port }}/api/v1"
+              value: {{ .Values.web.publicApiUrl | default "/api/v1" | quote }}
             - name: HOSTNAME
               value: "0.0.0.0"
             - name: ENABLE_BILLING
