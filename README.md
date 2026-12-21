@@ -40,3 +40,16 @@ Secrets are referenced by name, never set as values in this chart.
 
 Chart changes are released automatically on merge to `main` — bump `version` in `Chart.yaml`
 in the same PR.
+
+### Upgrading to 1.3
+
+The application and migration images default to GHCR with the chart's
+`appVersion`. Override each service's `image.repository` and `image.tag`
+to retain a private registry. Set both `billing.enabled: true` and
+`enableBilling: "true"` with a private billing image to retain billing.
+The browser now uses the Ingress path `/api/v1`. For a separate API host,
+set `web.publicApiUrl` to the full public API base and allow the UI origin
+in REST CORS. Keep cluster addresses server-side.
+
+Before publishing the chart, set `appVersion` to the verified public
+image tag (without a leading v) and check all eight images pull anonymously.
