@@ -87,6 +87,9 @@ agent:
     tag: "latest"
   replicas: 1
   port: 8100
+  # On shutdown the agent deletes its sandboxes, closes its provider client and
+  # then its database connection, with up to 15 seconds for each.
+  terminationGracePeriodSeconds: 60
   resources:
     requests:
       cpu: "250m"
