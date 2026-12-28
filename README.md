@@ -26,7 +26,7 @@ See [`charts/traceroot/values.yaml`](charts/traceroot/values.yaml) for the full 
 
 | Value | Purpose |
 |---|---|
-| `image.tag` | application version to run |
+| `<service>.image.tag` (for example `web.image.tag`, `rest.image.tag`) | application version to run for that service; there is no top-level `image.tag`, tags are set per service |
 | `ingress.host` | public hostname |
 | `ingress.blockInternalRoutes` | keep `/api/v1/internal` off the load balancer (default `true`) |
 | `mcp.enabled`, `mcp.host` | run the hosted MCP server at `https://<mcp.host>/mcp` for AI assistants, and turn on the web app's sign-in for them (needs `betterAuth.url` and a certificate covering `mcp.host`) |
