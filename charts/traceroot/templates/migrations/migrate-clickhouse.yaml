@@ -1,3 +1,4 @@
+{{- include "traceroot.clickhouse.checkImage" . }}
 apiVersion: batch/v1
 kind: Job
 metadata:
