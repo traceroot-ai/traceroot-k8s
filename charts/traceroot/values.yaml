@@ -14,6 +14,8 @@ serviceAccount:
 
 # --- Services ---
 web:
+  # Ingress routes this path to REST. Split hosts need a public URL and REST CORS.
+  publicApiUrl: /api/v1
   image:
     repository: ""
     tag: "latest"
