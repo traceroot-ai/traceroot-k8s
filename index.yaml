@@ -3,6 +3,29 @@ entries:
   traceroot:
   - apiVersion: v2
     appVersion: 0.1.0
+    created: "2026-12-28T08:02:34.005123683Z"
+    dependencies:
+    - condition: clickhouse.deploy
+      name: clickhouse
+      repository: oci://registry-1.docker.io/bitnamicharts
+      version: 8.0.5
+    description: Open source AI agent improvement platform. Find the patterns in your
+      agent's production issues. Ship verified fixes with your coding agent.
+    digest: 6da420bf491120a6f702524c23432250e1063cc65060f7a62a75a783aff4df3b
+    home: https://traceroot.ai
+    maintainers:
+    - name: traceroot
+      url: https://github.com/traceroot-ai
+    name: traceroot
+    sources:
+    - https://github.com/traceroot-ai/traceroot-k8s
+    - https://github.com/traceroot-ai/traceroot
+    type: application
+    urls:
+    - https://github.com/traceroot-ai/traceroot-k8s/releases/download/v1.2.4/traceroot-1.2.4.tgz
+    version: 1.2.4
+  - apiVersion: v2
+    appVersion: 0.1.0
     created: "2026-12-18T10:15:38.984989378Z"
     dependencies:
     - condition: clickhouse.deploy
@@ -273,4 +296,4 @@ entries:
     urls:
     - https://github.com/traceroot-ai/traceroot-k8s/releases/download/v1.0.0/traceroot-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-18T10:15:38.985045673Z"
+generated: "2026-12-28T08:02:34.005197599Z"
