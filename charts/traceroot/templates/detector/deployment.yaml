@@ -110,6 +110,15 @@ spec:
             {{- end }}
             - name: DETECTOR_EVAL_TIMEOUT_MS
               value: {{ .Values.detector.evalTimeoutMs | default "180000" | quote }}
+            {{- /* The worker runs First look by default, so only false is sent. An entry in
+                   additionalEnv wins: with the name listed twice, an upgrade can fail or
+                   lose that entry. */}}
+            {{- $off := eq (toString .Values.detector.firstLookSchedulerEnabled) "false" }}
+            {{- $listed := regexMatch "(?m)^- name: FIRST_LOOK_SCHEDULER_ENABLED$" (toYaml .Values.additionalEnv) }}
+            {{- if and $off (not $listed) }}
+            - name: FIRST_LOOK_SCHEDULER_ENABLED
+              value: "false"
+            {{- end }}
             {{- with .Values.additionalEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
