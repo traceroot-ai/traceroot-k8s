@@ -14,7 +14,7 @@ serviceAccount:
 
 # --- Services ---
 web:
-  # Ingress routes this path to REST. Split hosts need a public URL and REST CORS.
+  # Route through Ingress to keep browser requests on the session cookie's host.
   publicApiUrl: /api/v1
   image:
     repository: ghcr.io/traceroot-ai/traceroot-web

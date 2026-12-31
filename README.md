@@ -47,9 +47,12 @@ The application and migration images default to GHCR with the chart's
 `appVersion`. Override each service's `image.repository` and `image.tag`
 to retain a private registry. Set both `billing.enabled: true` and
 `enableBilling: "true"` with a private billing image to retain billing.
-The browser now uses the Ingress path `/api/v1`. For a separate API host,
-set `web.publicApiUrl` to the full public API base and allow the UI origin
-in REST CORS. Keep cluster addresses server-side.
+The browser uses the Ingress path `/api/v1` so REST receives the session
+cookie for the UI hostname. Keep this route when REST runs on a different
+hostname. CORS alone cannot share the session cookie across hosts.
+For a separate port on the same hostname, set `web.publicApiUrl` to the
+full public API base and allow the UI origin in REST CORS. Keep cluster
+addresses server-side.
 
 Before publishing the chart, set `appVersion` to the verified public
 image tag (without a leading v) and check all eight images pull anonymously.
