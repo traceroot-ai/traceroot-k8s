@@ -20,7 +20,7 @@ spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
       containers:
         - name: detector
-          image: "{{ .Values.detector.image.repository }}:{{ .Values.detector.image.tag }}"
+          image: "{{ .Values.detector.image.repository }}:{{ .Values.detector.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           env:
             - name: DATABASE_URL
